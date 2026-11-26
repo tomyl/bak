@@ -33,6 +33,15 @@ bak -r mydir
 
 # Verbose output
 bak -v file.txt
+
+# List backups for a file, newest first
+bak --log file.txt
+
+# Compare a file with its latest backup
+bak --diff file.txt
+
+# Compare with the older backup whose ID is file.txt
+bak --diff=file.txt file.txt
 ```
 
 ## Options
@@ -40,6 +49,8 @@ bak -v file.txt
 - `-r`, `-R`, `--recursive`: copy directories and their contents recursively
 - `--one-file-system`: skip directories that cross filesystems when recursive
 - `-v`, `--verbose`: explain what is being done
+- `--log FILE` lists backups in the configured trash, including copies inside directory backups. It shows each ID, backup time, stored modification time, and size in bytes. It also works after the original file is gone.
+- `--diff[=ID] FILE` uses `diff -u` to compare a stored copy with the current file. Omit `ID` to compare against the latest backup, or use an ID from `--log`. Both copies must be regular files. Exit status is `0` for identical files, `1` for differences, and `2` for errors.
 - `--help`: show help
 - `--version`: show version
 

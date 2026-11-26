@@ -23,6 +23,9 @@ type options struct {
 	oneFileSystem bool
 	showHelp      bool
 	showVersion   bool
+	log           bool
+	diff          bool
+	backupID      string
 }
 
 func main() {
@@ -41,10 +44,29 @@ func main() {
 		return
 	}
 
-	trash, err := newTrashManager()
+	history := opts.log || opts.diff
+	if history && (len(paths) != 1 || paths[0] == "") {
+		fmt.Fprintln(os.Stderr, "--log and --diff each require exactly one file")
+		os.Exit(2)
+	}
+	errorStatus := 1
+	if opts.diff {
+		errorStatus = 2
+	}
+
+	trash, err := newTrashManager(!history)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to initialize trash: %v\n", err)
-		os.Exit(1)
+		os.Exit(errorStatus)
+	}
+
+	if history {
+		status, err := trash.inspect(paths[0], opts)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			status = errorStatus
+		}
+		os.Exit(status)
 	}
 
 	if len(paths) == 0 {
@@ -184,6 +206,14 @@ func parseArgs(args []string) (options, []string, error) {
 		}
 		if strings.HasPrefix(a, "--") {
 			name := strings.TrimPrefix(a, "--")
+			if id, ok := strings.CutPrefix(name, "diff="); ok {
+				if id == "" {
+					return options{}, nil, fmt.Errorf("--diff= requires a backup ID")
+				}
+				opts.diff = true
+				opts.backupID = id
+				continue
+			}
 			switch name {
 			case "recursive", "directory":
 				opts.recursive = true
@@ -195,6 +225,10 @@ func parseArgs(args []string) (options, []string, error) {
 				opts.showVersion = true
 			case "one-file-system":
 				opts.oneFileSystem = true
+			case "log":
+				opts.log = true
+			case "diff":
+				opts.diff = true
 			default:
 				return options{}, nil, fmt.Errorf("unrecognized option %q", a)
 			}
@@ -210,6 +244,9 @@ func parseArgs(args []string) (options, []string, error) {
 				return options{}, nil, fmt.Errorf("invalid option -- %q", string(c))
 			}
 		}
+	}
+	if opts.log && opts.diff {
+		return options{}, nil, fmt.Errorf("--log and --diff cannot be combined")
 	}
 	return opts, paths, nil
 }
@@ -279,7 +316,7 @@ type trashManager struct {
 	infoDir  string
 }
 
-func newTrashManager() (*trashManager, error) {
+func newTrashManager(create bool) (*trashManager, error) {
 	root, err := defaultTrashRoot()
 	if err != nil {
 		return nil, err
@@ -296,6 +333,9 @@ func newTrashManager() (*trashManager, error) {
 		root:     root,
 		filesDir: filepath.Join(root, "files"),
 		infoDir:  filepath.Join(root, "info"),
+	}
+	if !create {
+		return m, nil
 	}
 	if err := os.MkdirAll(m.filesDir, 0o700); err != nil {
 		return nil, err
@@ -337,7 +377,7 @@ func (m *trashManager) uniqueName(base string) (string, error) {
 	candidate := base
 	for i := 0; i < 10000; i++ {
 		f := filepath.Join(m.filesDir, candidate)
-		inf := filepath.Join(m.infoDir, candidate+".trashinfo")
+		inf := filepath.Join(m.infoDir, candidate+trashInfoSuffix)
 		_, ferr := os.Lstat(f)
 		_, ierr := os.Lstat(inf)
 		if errors.Is(ferr, fs.ErrNotExist) && errors.Is(ierr, fs.ErrNotExist) {
@@ -350,9 +390,9 @@ func (m *trashManager) uniqueName(base string) (string, error) {
 
 func (m *trashManager) writeInfo(name, originalPath string) error {
 	encoded := encodeTrashPath(originalPath)
-	ts := time.Now().Local().Format("2006-01-02T15:04:05")
+	ts := time.Now().Local().Format(trashInfoTimeLayout)
 	content := "[Trash Info]\nPath=" + encoded + "\nDeletionDate=" + ts + "\n"
-	infoPath := filepath.Join(m.infoDir, name+".trashinfo")
+	infoPath := filepath.Join(m.infoDir, name+trashInfoSuffix)
 	return os.WriteFile(infoPath, []byte(content), 0o600)
 }
 
@@ -470,11 +510,15 @@ func humanizeBytes(n int64) string {
 
 func printHelp() {
 	fmt.Println(`Usage: bak [OPTION]... [FILE]...
+       bak --log FILE
+       bak --diff[=ID] FILE
 Copy FILE(s) to desktop trash for backup.
 
   -r, -R, --recursive         copy directories and their contents recursively
       --one-file-system       skip directories that would cross filesystems when recursive
   -v, --verbose               explain what is being done
+      --log                   list backups with their IDs, timestamps, and sizes
+      --diff[=ID]             show a unified diff from the latest backup or the given ID
       --help                  display this help and exit
       --version               output version information and exit`)
 
