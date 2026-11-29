@@ -51,11 +51,12 @@ func TestBackupsFor(t *testing.T) {
 	write(filepath.Join(trash.infoDir, "snapshot"+trashInfoSuffix),
 		"[Trash Info]\r\nPath=project\r\nDeletionDate=2024-01-01T15:04:05\r\n")
 	write(filepath.Join(trash.filesDir, "snapshot", name), "directory copy")
+	other := filepath.Join(root, "other", name)
 	write(filepath.Join(trash.infoDir, name+trashInfoSuffix),
-		"[Trash Info]\nPath="+encodeTrashPath(filepath.Join(root, "other", name))+"\n")
+		"[Trash Info]\nPath="+encodeTrashPath(other)+"\nDeletionDate=2024-01-03T15:04:05\n")
 	write(filepath.Join(trash.filesDir, name), "same basename")
 	write(filepath.Join(trash.infoDir, "link"+trashInfoSuffix),
-		"[Trash Info]\nPath=project\n")
+		"[Trash Info]\nPath=project\nDeletionDate=2023-12-31T15:04:05\n")
 	if err := os.Symlink("snapshot", filepath.Join(trash.filesDir, "link")); err != nil {
 		t.Fatal(err)
 	}
@@ -76,4 +77,28 @@ func TestBackupsFor(t *testing.T) {
 	if file := backups[0].file; file.Size() != 3 || !file.ModTime().Equal(older) {
 		t.Errorf("latest backup size = %d and mtime = %s, want 3 and %s", file.Size(), file.ModTime(), older)
 	}
+
+	t.Run("all backups", func(t *testing.T) {
+		backups, err := trash.backupsFor("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		project := filepath.Dir(original)
+		want := []struct{ id, original string }{
+			{name, other},
+			{"z-latest", original},
+			{"a-previous", original},
+			{"snapshot", project},
+			{"link", project},
+		}
+		if len(backups) != len(want) {
+			t.Fatalf("got %d backups, want %d: %v", len(backups), len(want), backups)
+		}
+		for i, expected := range want {
+			got := backups[i]
+			if got.id != expected.id || got.original != expected.original {
+				t.Errorf("backup %d = (%q, %q), want (%q, %q)", i, got.id, got.original, expected.id, expected.original)
+			}
+		}
+	})
 }

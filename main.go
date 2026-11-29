@@ -45,12 +45,20 @@ func main() {
 	}
 
 	history := opts.log || opts.diff
-	if history && (len(paths) != 1 || paths[0] == "") {
-		fmt.Fprintln(os.Stderr, "--log and --diff each require exactly one file")
+	var path string
+	if len(paths) == 1 {
+		path = paths[0]
+	}
+	if opts.log && len(paths) > 0 && path == "" {
+		fmt.Fprintln(os.Stderr, "--log accepts at most one file")
 		os.Exit(2)
 	}
 	errorStatus := 1
 	if opts.diff {
+		if path == "" {
+			fmt.Fprintln(os.Stderr, "--diff requires exactly one file")
+			os.Exit(2)
+		}
 		errorStatus = 2
 	}
 
@@ -61,7 +69,7 @@ func main() {
 	}
 
 	if history {
-		status, err := trash.inspect(paths[0], opts)
+		status, err := trash.inspect(path, opts)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			status = errorStatus
@@ -510,14 +518,14 @@ func humanizeBytes(n int64) string {
 
 func printHelp() {
 	fmt.Println(`Usage: bak [OPTION]... [FILE]...
-       bak --log FILE
+       bak --log [FILE]
        bak --diff[=ID] FILE
 Copy FILE(s) to desktop trash for backup.
 
   -r, -R, --recursive         copy directories and their contents recursively
       --one-file-system       skip directories that would cross filesystems when recursive
   -v, --verbose               explain what is being done
-      --log                   list backups with their IDs, timestamps, and sizes
+      --log                   list backups newest first, optionally for one file
       --diff[=ID]             show a unified diff from the latest backup or the given ID
       --help                  display this help and exit
       --version               output version information and exit`)

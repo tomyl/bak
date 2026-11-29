@@ -23,15 +23,20 @@ const (
 type backup struct {
 	id         string
 	path       string
+	original   string
 	file       fs.FileInfo
 	backupTime time.Time
 	infoMtime  time.Time
 }
 
 func (m *trashManager) inspect(path string, opts options) (int, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return 0, err
+	var abs string
+	if path != "" {
+		var err error
+		abs, err = filepath.Abs(path)
+		if err != nil {
+			return 0, err
+		}
 	}
 	backups, err := m.backupsFor(abs)
 	if err != nil {
@@ -51,6 +56,7 @@ func (m *trashManager) inspect(path string, opts options) (int, error) {
 	return 0, fmt.Errorf("no backups found for %q", path)
 }
 
+// An empty path lists all backups, with one entry per top-level item in the trash.
 func (m *trashManager) backupsFor(abs string) ([]backup, error) {
 	entries, err := os.ReadDir(m.infoDir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -81,9 +87,12 @@ func (m *trashManager) backupsFor(abs string) ([]backup, error) {
 		if original == "" {
 			continue
 		}
-		rel, err := filepath.Rel(original, abs)
-		if err != nil || !filepath.IsLocal(rel) {
-			continue
+		rel := "."
+		if abs != "" {
+			rel, err = filepath.Rel(original, abs)
+			if err != nil || !filepath.IsLocal(rel) {
+				continue
+			}
 		}
 		stored, file, err := backupPath(filepath.Join(m.filesDir, id), rel)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -106,6 +115,7 @@ func (m *trashManager) backupsFor(abs string) ([]backup, error) {
 		backups = append(backups, backup{
 			id:         id,
 			path:       stored,
+			original:   original,
 			file:       file,
 			backupTime: backupTime,
 			infoMtime:  infoMtime,
@@ -171,14 +181,26 @@ func backupPath(path, rel string) (string, fs.FileInfo, error) {
 
 func printBackupLog(w io.Writer, path string, backups []backup) error {
 	if len(backups) == 0 {
+		if path == "" {
+			_, err := fmt.Fprintln(w, "No backups found.")
+			return err
+		}
 		_, err := fmt.Fprintf(w, "No backups found for %q.\n", path)
 		return err
 	}
 	table := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(table, "ID\tBACKUP TIME\tMTIME\tSIZE (BYTES)")
+	header := "ID\tBACKUP TIME\tMTIME\tSIZE (BYTES)"
+	if path == "" {
+		header += "\tORIGINAL PATH"
+	}
+	fmt.Fprintln(table, header)
 	for _, b := range backups {
-		fmt.Fprintf(table, "%q\t%s\t%s\t%d\n", b.id, b.backupTime.Format(time.RFC3339),
+		fmt.Fprintf(table, "%q\t%s\t%s\t%d", b.id, b.backupTime.Format(time.RFC3339),
 			b.file.ModTime().Format(time.RFC3339Nano), b.file.Size())
+		if path == "" {
+			fmt.Fprintf(table, "\t%q", b.original)
+		}
+		fmt.Fprintln(table)
 	}
 	return table.Flush()
 }
