@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,6 +77,16 @@ func TestBackupsFor(t *testing.T) {
 	}
 	if file := backups[0].file; file.Size() != 3 || !file.ModTime().Equal(older) {
 		t.Errorf("latest backup size = %d and mtime = %s, want 3 and %s", file.Size(), file.ModTime(), older)
+	}
+	var log strings.Builder
+	if err := printBackupLog(&log, original, backups[:1]); err != nil {
+		t.Fatal(err)
+	}
+	_, row, _ := strings.Cut(log.String(), "\n")
+	fields := strings.Fields(row)
+	if len(fields) != 6 || strings.Join(fields[1:3], " ") != "2024-01-02 15:04:05" ||
+		strings.Join(fields[3:5], " ") != older.Local().Format(time.DateTime) {
+		t.Errorf("unexpected log timestamps: %q", row)
 	}
 
 	t.Run("all backups", func(t *testing.T) {

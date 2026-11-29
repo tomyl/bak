@@ -195,8 +195,8 @@ func printBackupLog(w io.Writer, path string, backups []backup) error {
 	}
 	fmt.Fprintln(table, header)
 	for _, b := range backups {
-		fmt.Fprintf(table, "%q\t%s\t%s\t%d", b.id, b.backupTime.Format(time.RFC3339),
-			b.file.ModTime().Format(time.RFC3339Nano), b.file.Size())
+		fmt.Fprintf(table, "%q\t%s\t%s\t%d", b.id, b.backupTime.Local().Format(time.DateTime),
+			b.file.ModTime().Local().Format(time.DateTime), b.file.Size())
 		if path == "" {
 			fmt.Fprintf(table, "\t%q", b.original)
 		}

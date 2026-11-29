@@ -52,7 +52,7 @@ bak --diff=file.txt file.txt
 - `-r`, `-R`, `--recursive`: copy directories and their contents recursively
 - `--one-file-system`: skip directories that cross filesystems when recursive
 - `-v`, `--verbose`: explain what is being done
-- `--log [FILE]` lists backups newest first with each ID, backup time, stored modification time, and size in bytes. With no file, it shows the original path for each entry in the configured trash and lists each directory backup as one entry. With a file, it includes copies of that file inside directory backups. It also works after the original file is gone.
+- `--log [FILE]` lists backups newest first with each ID, backup time, stored modification time, and size in bytes. Times use local `YYYY-MM-DD HH:MM:SS` format. With no file, it shows the original path for each entry in the configured trash and lists each directory backup as one entry. With a file, it includes copies of that file inside directory backups. It also works after the original file is gone.
 - `--diff[=ID] FILE` uses `diff -u` to compare a stored copy with the current file. Omit `ID` to compare against the latest backup, or use an ID from `--log`. Both copies must be regular files. Exit status is `0` for identical files, `1` for differences, and `2` for errors.
 - `--help`: show help
 - `--version`: show version
